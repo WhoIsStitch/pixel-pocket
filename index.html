@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#16171d">
+  <meta name="description" content="Pixel art studio made for phones. Draw, animate, save templates and share a gallery across devices.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Pixel Pocket">
+  <title>Pixel Pocket</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="app">
+    <!-- Gallery -->
+    <section id="gallery" class="screen active">
+      <header class="bar">
+        <div class="brand"><img src="icons/icon-192.png" alt=""><span>Pixel Pocket</span></div>
+        <button id="syncBtn" class="icon-btn sync" aria-label="Sync now"><svg class="i" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.7-9h1.8a4.5 4.5 0 1 1 0 9Z"/></svg><span class="dot"></span></button>
+        <button id="settingsBtn" class="icon-btn" aria-label="Settings"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9 7 7M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></button>
+      </header>
+      <button id="syncLine" class="sync-line"></button>
+      <div class="gal-tools">
+        <div class="tabs">
+          <button data-tab="art" id="tabArt" class="on">Art</button>
+          <button data-tab="templates" id="tabTpl">Templates</button>
+        </div>
+        <div class="search-row">
+          <input id="search" class="field" type="search" placeholder="Search by name or artist" autocomplete="off">
+          <select id="sort" class="field" aria-label="Sort">
+            <option value="recent">Newest</option>
+            <option value="oldest">Oldest</option>
+            <option value="name">A–Z</option>
+            <option value="size">Biggest</option>
+          </select>
+        </div>
+      </div>
+      <main class="scroll">
+        <div id="galleryGrid" class="grid"></div>
+        <div id="galleryEmpty" class="empty hidden"></div>
+      </main>
+      <button id="newBtn" class="fab"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>New</span></button>
+    </section>
+
+    <!-- Editor -->
+    <section id="editor" class="screen">
+      <header class="bar ed-bar">
+        <button id="edBack" class="icon-btn" aria-label="Back to gallery"><svg class="i" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button>
+        <button id="edName" class="ed-name">Untitled</button>
+        <button id="undoBtn" class="icon-btn" aria-label="Undo"><svg class="i" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+        <button id="redoBtn" class="icon-btn" aria-label="Redo"><svg class="i" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
+        <button id="layersBtn" class="icon-btn" aria-label="Layers"><svg class="i" viewBox="0 0 24 24"><path d="m12 2 10 5-10 5L2 7Z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></svg></button>
+        <button id="framesBtn" class="icon-btn" aria-label="Animation frames"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 3v18M17 3v18M3 7.5h4M3 12h18M3 16.5h4M17 7.5h4M17 16.5h4"/></svg></button>
+        <button id="menuBtn" class="icon-btn" aria-label="More"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="19" r="1.3" fill="currentColor"/></svg></button>
+      </header>
+      <div id="stage">
+        <canvas id="view"></canvas>
+        <canvas id="mini" title="Preview (tap to resize)"></canvas>
+        <button id="fitBtn" class="float-btn" aria-label="Fit to screen"><svg class="i" viewBox="0 0 24 24"><path d="M3 8V3h5M21 8V3h-5M3 16v5h5M21 16v5h-5"/></svg></button>
+        <div id="frameNav" class="frame-nav hidden"></div>
+        <div id="selBar" class="sel-bar hidden">
+          <button data-sel="copy">Copy</button>
+          <button data-sel="cut">Cut</button>
+          <button data-sel="fx">Flip ↔</button>
+          <button data-sel="fy">Flip ↕</button>
+          <button data-sel="del">Delete</button>
+          <button data-sel="done" class="on">Done</button>
+        </div>
+      </div>
+      <div id="optRow" class="opt-row"></div>
+      <div class="color-row">
+        <button id="curColor" class="cur-color" aria-label="Colours"></button>
+        <div id="paletteStrip" class="pal-strip"></div>
+      </div>
+      <nav id="toolbar" class="toolbar"></nav>
+    </section>
+  </div>
+
+  <div id="backdrop"></div>
+  <div id="sheet" class="sheet" role="dialog" aria-modal="true">
+    <div id="sheetGrip" class="sheet-grip"><i></i></div>
+    <div class="sheet-head">
+      <h2 id="sheetTitle"></h2>
+      <button id="sheetClose" class="icon-btn" aria-label="Close"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    </div>
+    <div id="sheetBody" class="sheet-body"></div>
+  </div>
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
