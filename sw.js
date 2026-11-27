@@ -1,6 +1,6 @@
 // Offline support. Always tries the network first so updates show up straight away,
 // and falls back to the saved copy when there is no connection.
-const CACHE = 'pixel-pocket-v1';
+const CACHE = 'pixel-pocket-v2';
 const ASSETS = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest',
   'js/app.js', 'js/editor.js', 'js/model.js', 'js/util.js', 'js/data.js', 'js/ui.js',
@@ -23,7 +23,9 @@ self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return; // GitHub calls go straight through
   e.respondWith(
-    fetch(e.request)
+    // no-cache = always ask GitHub Pages if the file changed (cheap when it hasn't),
+    // so a new version never mixes with old cached files.
+    fetch(e.request.url, { cache: 'no-cache', credentials: 'same-origin' })
       .then(r => {
         if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
         return r;

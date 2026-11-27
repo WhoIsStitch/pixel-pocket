@@ -123,6 +123,10 @@ function useTemplate(rec) {
 // ---------------------------------------------------------------- gallery
 async function refreshGallery() {
   records = await store.all();
+  for (const r of records) {
+    if (r.thumb) continue;
+    try { r.thumb = thumbDataURL(deserialize(r)); await store.put(r); } catch { /* leave blank */ }
+  }
   renderGallery();
 }
 
