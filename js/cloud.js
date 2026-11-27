@@ -126,6 +126,8 @@ export async function gitBlobSha(text) {
   return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
+const GALLERY_README = '# Pixel Pocket gallery\n\nThis branch holds the art saved from the Pixel Pocket app: `art/` and `templates/`, each as a `.json` file (the art) plus a `.png` preview.\nIt is written by the app; the website itself lives on the main branch.\n';
+
 // Write several files (and deletes) as ONE commit on the gallery branch.
 // changes: [{ path, content } | { path, base64 } | { path, delete: true }]
 export async function commitFiles(changes, message) {
@@ -133,29 +135,35 @@ export async function commitFiles(changes, message) {
   const rp = repoPath();
   for (let attempt = 0; attempt < 4; attempt++) {
     const parent = await headCommit();
-    let baseTree = null, existing = new Set();
+    let baseTree = null, keep = null;
+    const dels = new Set(changes.filter(ch => ch.delete).map(ch => ch.path));
+    const writes = changes.filter(ch => !ch.delete);
     if (parent) {
       const cm = await api(`${rp}/git/commits/${parent}`);
       baseTree = cm.tree.sha;
-      if (changes.some(ch => ch.delete)) {
+      if (dels.size) {
+        // GitHub can't delete the last file of a folder on top of a base tree,
+        // so with deletes we send the complete new file list instead.
         const t = await api(`${rp}/git/trees/${baseTree}?recursive=1`);
-        existing = new Set((t.tree || []).map(e => e.path));
+        const all = (t.tree || []).filter(e => e.type === 'blob');
+        if (!all.some(e => dels.has(e.path)) && !writes.length) return parent; // nothing to do
+        const written = new Set(writes.map(w => w.path));
+        keep = all.filter(e => !dels.has(e.path) && !written.has(e.path)).map(e => ({ path: e.path, mode: e.mode, type: 'blob', sha: e.sha }));
       }
     }
-    const tree = [];
-    for (const ch of changes) {
-      if (ch.delete) {
-        if (existing.has(ch.path)) tree.push({ path: ch.path, mode: '100644', type: 'blob', sha: null });
-      } else if (ch.base64 != null) {
+    if (!writes.length && !keep) return parent;
+    const tree = keep || [];
+    if (!parent) tree.push({ path: 'README.md', mode: '100644', type: 'blob', content: GALLERY_README });
+    for (const ch of writes) {
+      if (ch.base64 != null) {
         const blob = await api(`${rp}/git/blobs`, { method: 'POST', body: { content: ch.base64, encoding: 'base64' } });
         tree.push({ path: ch.path, mode: '100644', type: 'blob', sha: blob.sha });
       } else {
         tree.push({ path: ch.path, mode: '100644', type: 'blob', content: ch.content });
       }
     }
-    if (!tree.length) return parent;
-    if (!baseTree && !tree.some(t => t.sha !== null)) return parent;
-    const newTree = await api(`${rp}/git/trees`, { method: 'POST', body: baseTree ? { base_tree: baseTree, tree } : { tree: tree.filter(t => t.sha !== null) } });
+    if (!tree.length) tree.push({ path: 'README.md', mode: '100644', type: 'blob', content: GALLERY_README });
+    const newTree = await api(`${rp}/git/trees`, { method: 'POST', body: baseTree && !keep ? { base_tree: baseTree, tree } : { tree } });
     const commit = await api(`${rp}/git/commits`, { method: 'POST', body: { message, tree: newTree.sha, parents: parent ? [parent] : [] } });
     try {
       if (parent) await api(`${rp}/git/refs/heads/${encodeURIComponent(c.branch)}`, { method: 'PATCH', body: { sha: commit.sha } });
