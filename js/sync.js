@@ -1,7 +1,7 @@
 // Keeps this device's art and the shared GitHub gallery in step.
 import { store } from './store.js';
 import * as cloud from './cloud.js';
-import { deserialize, composite, pixelsToCanvas, fitScale } from './model.js';
+import { deserialize, composite, pixelsToCanvas, fitScale, thumbDataURL } from './model.js';
 import { uid, debounce } from './util.js';
 
 const listeners = new Set();
@@ -127,6 +127,7 @@ async function doPull() {
     try { data = await cloud.fetchItem(it, commit); } catch (e) { console.warn('skip', it.path, e); continue; }
     if (!data || !data.id) continue;
     const incoming = { ...data, id: it.id, _blobSha: it.sha, _path: it.path, _repo: key, _syncedAt: data.updatedAt || 0, _dirty: false };
+    if (!incoming.thumb) { try { incoming.thumb = thumbDataURL(deserialize(data)); } catch { /* leave blank */ } }
 
     if (loc && loc._dirty && !loc._deletedAt) {
       if (loc._path && (data.updatedAt || 0) > (loc._syncedAt || 0)) {
