@@ -1,0 +1,8 @@
+Pixel Pocket drawing report
+when: 2026-11-29T14:42:33.072Z
+device: Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:161.0) Gecko/20100101 Firefox/161.0
+screen: 2560x1281 @1.5  touchpoints=0
+art: 43x43 frames=2 frame=1 layers=1 layer=1 zoom=25.0
+tool=pencil colour=#ffffff options={"size":1,"pixelPerfect":false,"mirrorX":false,"mirrorY":false,"filled":false,"globalFill":false,"grid":true,"onion":false,"tile":false,"mini":true,"miniBig":false,"offset":false,"v":2}
+undo=0 redo=0 selection=none
+--- last touches (time, event, pointer, x,y, state) ---
