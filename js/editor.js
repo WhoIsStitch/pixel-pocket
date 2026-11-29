@@ -83,6 +83,9 @@ export function initEditor(h) {
   canvas.addEventListener('pointermove', onMove);
   canvas.addEventListener('pointerup', onUp);
   canvas.addEventListener('pointercancel', onUp);
+  canvas.addEventListener('lostpointercapture', onUp); // finger lost without a proper "up"
+  window.addEventListener('blur', () => doc && resetInput());
+  document.addEventListener('visibilitychange', () => { if (document.hidden && doc) resetInput(); });
   canvas.addEventListener('pointerleave', () => { hover = null; requestRender(); });
   canvas.addEventListener('contextmenu', e => e.preventDefault());
   canvas.addEventListener('wheel', onWheel, { passive: false });
@@ -98,6 +101,7 @@ export function openEditor(d) {
   fi = 0; li = doc.layers.length - 1;
   undoStack = []; redoStack = [];
   sel = null; stroke = null; playing = false;
+  pointers.clear(); ignored.clear(); mode = null; gest = null;
   if (doc.palette.length && !doc.palette.includes(color)) color = doc.palette[0];
   $('#gallery').classList.remove('active');
   $('#editor').classList.add('active');
@@ -113,7 +117,7 @@ export function openEditor(d) {
 
 function closeEditorNow() {
   if (!doc) return;
-  if (stroke) endStroke();
+  resetInput();
   commitSelection(true);
   stopPlay();
   stopMini();
@@ -362,7 +366,7 @@ function render() {
     ctx.strokeRect(px(x0 + (cur.x + off) * s) - 1, px(y0 + (cur.y + off) * s) - 1, size * s + 2, size * s + 2);
     ctx.restore();
   }
-  if (!miniTimer) drawMini();
+  if (!miniTimer && !stroke) drawMini(); // skip while drawing to keep strokes smooth
 }
 
 function drawMini() {
@@ -384,7 +388,20 @@ function stopMini() { clearInterval(miniTimer); miniTimer = null; }
 
 // ---------------------------------------------------------------- input
 const pointers = new Map();
+const ignored = new Set(); // stray touches (palm, thumb holding the phone) we deliberately skip
 let mode = null, gest = null, stroke = null, spaceDown = false;
+let penSeen = false;
+const LATE_TOUCH_MS = 150; // a 2nd finger later than this while drawing is treated as stray
+const HOLD_PICK_MS = 500;
+
+// Forget every finger and finish what was happening. Used when the phone may have
+// swallowed a "finger lifted" event, so a ghost finger can never get stuck.
+function resetInput() {
+  if (stroke) endStroke(0);
+  pointers.clear();
+  ignored.clear();
+  mode = null; gest = null;
+}
 
 function pos(e) { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
 function toArt(p, touch) {
@@ -395,19 +412,33 @@ function toArt(p, touch) {
 function onDown(e) {
   if (!doc) return;
   e.preventDefault();
+  const touch = e.pointerType === 'touch', mouse = e.pointerType === 'mouse';
+  if (e.pointerType === 'pen') penSeen = true;
+  // A "primary" touch is the first finger on the screen, so any fingers we still
+  // remember are ghosts whose lift event got lost. Clear them.
+  if (touch && e.isPrimary && (pointers.size || ignored.size)) resetInput();
+  // Palm rejection: while a stylus is drawing, ignore fingers.
+  if (touch && [...pointers.values()].some(q => q.type === 'pen')) { ignored.add(e.pointerId); return; }
+  // A finger that lands well after a stroke started is a stray touch, not a pinch.
+  if (mode === 'draw' && stroke && (stroke.moved || e.timeStamp - stroke.t0 > LATE_TOUCH_MS)) { ignored.add(e.pointerId); return; }
   try { canvas.setPointerCapture(e.pointerId); } catch { /* ignore */ }
   const p = pos(e);
-  pointers.set(e.pointerId, { ...p, sx: p.x, sy: p.y, lx: p.x, ly: p.y });
+  pointers.set(e.pointerId, { ...p, sx: p.x, sy: p.y, lx: p.x, ly: p.y, type: e.pointerType, t: e.timeStamp });
   if (playing) stopPlay();
-  const mouse = e.pointerType === 'mouse';
   if (mouse && (e.button === 1 || spaceDown)) { mode = 'pan'; return; }
   if (mouse && e.button === 2) { const a = toArt(p); pickAt(a.x, a.y); mode = null; pointers.delete(e.pointerId); return; }
   if (pointers.size === 1) {
+    // With a stylus, one finger moves the canvas and only the pen draws.
+    if (touch && penSeen) { mode = 'pan'; return; }
     mode = 'draw';
-    beginStroke(toArt(p, !mouse), e.pointerType);
+    beginStroke(toArt(p, !mouse), e.pointerType, e.timeStamp);
   } else {
     if (mode === 'draw') cancelStroke();
-    if (mode !== 'gesture') { mode = 'gesture'; gest = { t: performance.now(), maxPts: 0, moved: 0 }; }
+    if (mode !== 'gesture') {
+      const times = [...pointers.values()].map(q => q.t);
+      mode = 'gesture';
+      gest = { t: Math.min(...times), spread: Math.max(...times) - Math.min(...times), maxPts: 0, moved: 0 };
+    }
     gest.maxPts = Math.max(gest.maxPts, pointers.size);
     resetPinch();
   }
@@ -447,20 +478,22 @@ function onMove(e) {
 }
 
 function onUp(e) {
+  if (ignored.delete(e.pointerId)) return;
   if (!pointers.has(e.pointerId)) return;
   pointers.delete(e.pointerId);
   if (mode === 'gesture') {
     if (pointers.size === 0) {
-      const dt = performance.now() - gest.t;
-      if (dt < 380 && gest.moved < 16) {
+      // Only a deliberate tap counts: fingers down together, quick, and still.
+      const quick = e.timeStamp - gest.t < 320 && gest.spread < LATE_TOUCH_MS && gest.moved < 14;
+      if (quick && e.type === 'pointerup') {
         if (gest.maxPts === 2) undo(true);
-        else if (gest.maxPts >= 3) redo(true);
+        else if (gest.maxPts === 3) redo(true);
       }
       mode = null; gest = null;
     } else resetPinch();
     return;
   }
-  if (mode === 'draw') endStroke();
+  if (mode === 'draw') endStroke(e.type === 'pointerup' ? e.timeStamp : 0);
   if (pointers.size === 0) mode = null;
 }
 
@@ -508,26 +541,21 @@ function onKey(e) {
 const curCel = () => doc.frames[fi].cels[li];
 const inBounds = (x, y) => x >= 0 && y >= 0 && x < doc.w && y < doc.h;
 
-function beginStroke(a, ptype) {
-  if (tool === 'picker') { stroke = { kind: 'pick', ptype }; pickAt(a.x, a.y); return; }
-  if (tool === 'select') { selDown(a, ptype); return; }
+function beginStroke(a, ptype, t0 = performance.now()) {
+  if (tool === 'picker') { stroke = { kind: 'pick', ptype, t0 }; pickAt(a.x, a.y); return; }
+  if (tool === 'select') { selDown(a, ptype); if (stroke) stroke.t0 = t0; return; }
   if (!doc.layers[li].visible) { toast('This layer is hidden. Show it in Layers to draw.'); stroke = null; mode = null; return; }
   const cel = curCel();
-  stroke = { kind: tool, ptype, before: cel.slice(), start: a, last: a, pts: [], moved: false, cancelled: false };
+  stroke = { kind: tool, ptype, t0, before: cel.slice(), start: a, last: a, pts: [], moved: false, cancelled: false };
   if (tool === 'fill') { fillAt(a.x, a.y); requestRender(); return; }
   if (tool === 'move') return;
   if (tool === 'pencil' || tool === 'eraser' || tool === 'dither') {
     drawSegment(a, a);
     if (ptype !== 'mouse' && tool !== 'eraser') {
-      // Hold still to pick the colour under your finger.
-      stroke.holdTimer = setTimeout(() => {
-        if (!stroke || stroke.moved || stroke.cancelled) return;
-        curCel().set(stroke.before);
-        stroke.cancelled = true;
-        pickAt(stroke.start.x, stroke.start.y);
-        vibrate(20);
-        requestRender();
-      }, 520);
+      // Hold still, then lift, to pick the colour under your finger. The timer only buzzes;
+      // the decision is made when the finger lifts, so a stutter can't interrupt a stroke.
+      const s = stroke;
+      s.holdTimer = setTimeout(() => { if (stroke === s && !s.moved) vibrate(15); }, HOLD_PICK_MS);
     }
   } else shapePreview(a);
   requestRender();
@@ -548,7 +576,7 @@ function moveStroke(a, p, pt) {
   requestRender();
 }
 
-function endStroke() {
+function endStroke(upTime = 0) {
   if (!stroke) return;
   clearTimeout(stroke.holdTimer);
   const s = stroke;
@@ -556,6 +584,15 @@ function endStroke() {
   if (s.kind === 'pick') { if (tool === 'picker') setTool(prevTool === 'picker' ? 'pencil' : prevTool); return; }
   if (s.kind === 'select') { selUp(s); return; }
   if (s.cancelled) { requestRender(); return; }
+  const held = upTime && upTime - s.t0 >= HOLD_PICK_MS;
+  if (held && !s.moved && s.pts.length <= 1 && s.ptype !== 'mouse' && (s.kind === 'pencil' || s.kind === 'dither')) {
+    curCel().set(s.before);
+    const old = color;
+    pickAt(s.start.x, s.start.y);
+    if (color !== old) toast('Picked this colour', 1200);
+    requestRender();
+    return;
+  }
   if (commitCel(s.before) && s.kind !== 'eraser' && s.kind !== 'move') { addRecent(color); renderColors(); }
   requestRender();
 }
@@ -1332,7 +1369,9 @@ export function openHelp() {
       <li><b>One finger</b> draws.</li>
       <li><b>Two fingers</b> pinch to zoom and drag to move around.</li>
       <li><b>Tap with two fingers</b> to undo, <b>three fingers</b> to redo.</li>
-      <li><b>Hold still</b> with the pencil to grab the colour under your finger.</li>
+      <li><b>Hold still for half a second, then lift</b>, to grab the colour under your finger (it buzzes when ready).</li>
+      <li>Resting a thumb or palm on the screen while drawing is ignored.</li>
+      <li>With a stylus, the pen draws and one finger moves the canvas.</li>
       <li><b>Clean</b> (on the pencil) removes the little extra corner pixels from lines.</li>
       <li>The <b>mirror</b> buttons draw both sides at once.</li>
       <li><b>Select</b> a box, then drag it to move it. Copy and paste work across frames.</li>

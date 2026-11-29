@@ -10,7 +10,7 @@ import { initSheet, openSheet, closeSheet, toast, confirmSheet, promptSheet, btn
 import { initEditor, openEditor, openHelp } from './editor.js';
 import { exportPNG, exportGIF, defaultScale } from './export.js';
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 let tab = 'art', query = '', sort = localStorage.getItem('pp.sort') || 'recent';
 let records = [];
 let editing = false;
@@ -137,6 +137,7 @@ function renderGallery() {
   const nTpl = visible.filter(r => r.isTemplate).length;
   $('#tabArt').innerHTML = `Art <small>${nArt}</small>`;
   $('#tabTpl').innerHTML = `Templates <small>${nTpl + builtins.length}</small>`;
+  renderShareBanner();
   let list = visible.filter(r => (tab === 'templates' ? r.isTemplate : !r.isTemplate));
   if (tab === 'templates') list = [...list, ...builtins];
   if (q) list = list.filter(r => (r.name || '').toLowerCase().includes(q) || (r.author || '').toLowerCase().includes(q));
@@ -337,7 +338,7 @@ async function restoreBackup(list) {
 function statusText() {
   const c = cloud.getConfig();
   if (!c.owner || !c.repo) return { cls: 'local', text: 'Not set up — art stays on this device only.' };
-  if (!c.token) return { cls: 'readonly', text: `Showing art from ${c.owner}/${c.repo}. Add a token below to save from this device too.` };
+  if (!c.token) return { cls: 'readonly', text: `View only: this device shows art from ${c.owner}/${c.repo} but can’t share its own. To connect it, open the setup link from the gallery owner (or add a token below).` };
   return { cls: 'ok', text: `Connected to ${c.owner}/${c.repo}. Art made here is shared automatically.` };
 }
 
@@ -362,20 +363,20 @@ function openSettings() {
     <label class="lbl">Save token <span class="muted small">(only needed on devices that save art)</span>
       <input class="field mono" id="sToken" type="password" value="${esc(c.token)}" placeholder="github_pat_…" autocomplete="off" autocapitalize="off" spellcheck="false">
     </label>
-    <details class="help"><summary>How do I get a token?</summary>
+    <details class="help" ${c.token ? '' : 'open'}><summary>How do I get a token? (gallery owner only)</summary>
       <ol>
-        <li>On github.com open <b>Settings → Developer settings → Personal access tokens → Fine-grained tokens</b> and press <b>Generate new token</b>.</li>
-        <li>Name it “Pixel Pocket”, pick the longest expiry you’re happy with.</li>
+        <li>Press <b>Make a token</b>. GitHub opens with the name, expiry and <b>Contents: Read and write</b> already filled in (sign in as <b>${esc(c.owner || 'the owner')}</b> if asked).</li>
         <li>Under <b>Repository access</b> choose <b>Only select repositories</b> and pick <b>${esc(c.repo || 'your repo')}</b>.</li>
-        <li>Under <b>Permissions → Repository permissions</b> set <b>Contents</b> to <b>Read and write</b>.</li>
-        <li>Generate, copy the token and paste it above. Then use <b>Copy setup link</b> to connect another phone in one tap.</li>
+        <li>Press <b>Generate token</b>, copy it, paste it in the box above and press <b>Save &amp; test</b>.</li>
+        <li>Press <b>Send setup link</b> and send it to the artist. Opening it connects their phone in one tap.</li>
       </ol>
+      <a class="btn" id="sMake" target="_blank" rel="noopener" href="https://github.com/settings/personal-access-tokens/new?name=Pixel+Pocket&description=Lets+the+Pixel+Pocket+app+save+art+to+${encodeURIComponent(c.repo || 'the gallery')}&target_name=${encodeURIComponent(c.owner)}&expires_in=366&contents=write">${icon('link')}<span>Make a token on GitHub</span></a>
       <p class="muted small">The token is kept only on this device. Anyone with it can change the gallery, so don’t post it publicly.</p>
     </details>
     <div class="btn-grid">
       ${btn('check', 'Save & test', 'id="sSave"', 'primary')}
       ${btn('refresh', 'Sync now', 'id="sSync"')}
-      ${c.token ? btn('link', 'Copy setup link', 'id="sLink"') : ''}
+      ${c.token ? btn('share', 'Send setup link', 'id="sLink"') : ''}
       ${c.token ? btn('x', 'Remove token', 'id="sForget"', 'danger') : ''}
     </div>
 
@@ -423,7 +424,11 @@ function openSettings() {
       const cfg = cloud.getConfig();
       const payload = btoa(JSON.stringify({ o: cfg.owner, r: cfg.repo, b: cfg.branch, t: cfg.token }));
       const url = `${location.origin}${location.pathname}#setup=${encodeURIComponent(payload)}`;
-      try { await navigator.clipboard.writeText(url); toast('Setup link copied. Open it on the other device. Keep it private: it can edit the gallery.', 6000); }
+      if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+        try { await navigator.share({ title: 'Pixel Pocket setup', text: 'Open this to connect your Pixel Pocket to our shared gallery (keep it private):', url }); return; }
+        catch (e) { if (e.name === 'AbortError') return; }
+      }
+      try { await navigator.clipboard.writeText(url); toast('Setup link copied. Send it to the artist and keep it private: it can edit the gallery.', 6000); }
       catch { promptSheet('Copy this link', url, { okLabel: 'Done' }); }
     });
     body.querySelector('#sForget')?.addEventListener('click', async () => {
@@ -497,6 +502,25 @@ function renderSync(s) {
   };
   line.textContent = map[s.status] || '';
   line.dataset.state = s.status;
+  renderShareBanner();
+}
+
+// Loud warning when this device holds art nobody else can see.
+function renderShareBanner() {
+  const el = $('#shareBanner');
+  const s = syncState();
+  const n = records.filter(r => !r._deletedAt && (r._dirty || !r._path)).length;
+  const art = n === 1 ? '1 artwork is' : `${n} artworks are`;
+  let html = '', err = false;
+  if (n && cloud.hasRepo() && !cloud.canWrite()) {
+    html = `${icon('cloud')}<span><b>${art} only on this device.</b> Other devices can’t see ${n === 1 ? 'it' : 'them'} until this device is connected.</span><span class="go">Connect</span>`;
+  } else if (n && cloud.canWrite() && s.status === 'error') {
+    err = true;
+    html = `${icon('cloud')}<span><b>${art} not uploaded yet.</b> ${esc(s.msg)}</span><span class="go">Fix</span>`;
+  }
+  el.innerHTML = html;
+  el.classList.toggle('err', err);
+  el.classList.toggle('hidden', !html);
 }
 
 async function pull() {
@@ -532,6 +556,7 @@ async function boot() {
   $('#newBtn').onclick = openNew;
   $('#settingsBtn').onclick = openSettings;
   $('#syncBtn').onclick = async () => { await pull(); toast(syncState().msg); };
+  $('#shareBanner').onclick = openSettings;
   $('#syncLine').onclick = () => (['local', 'readonly', 'error'].includes(syncState().status) ? openSettings() : pull());
   $('#search').oninput = e => { query = e.target.value; renderGallery(); };
   const sortSel = $('#sort');
