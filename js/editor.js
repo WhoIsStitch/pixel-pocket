@@ -392,7 +392,10 @@ function stopMini() { clearInterval(miniTimer); miniTimer = null; }
 const pointers = new Map();
 const ignored = new Set(); // stray touches (palm, thumb holding the phone) we deliberately skip
 let mode = null, gest = null, stroke = null, spaceDown = false;
-const LATE_TOUCH_MS = 150; // a 2nd finger later than this while drawing is treated as stray
+// A 2nd finger within this time of the 1st turns the touch into zoom/move (and wipes the few
+// pixels the 1st finger painted). Later than this, mid-stroke, it's a resting thumb: ignored.
+const PINCH_WINDOW_MS = 600;
+const TAP_SPREAD_MS = 300; // two-finger tap: fingers down within this of each other
 
 // Forget every finger and finish what was happening. Used when the phone may have
 // swallowed a "finger lifted" event, so a ghost finger can never get stuck.
@@ -451,7 +454,7 @@ function onDown(e) {
   // Palm rejection: while a stylus is drawing, ignore fingers.
   if (touch && [...pointers.values()].some(q => q.type === 'pen')) { ignored.add(e.pointerId); rec(e, 'ignored-palm'); return; }
   // A finger that lands well after a stroke started is a stray touch, not a pinch.
-  if (mode === 'draw' && stroke && (stroke.moved || e.timeStamp - stroke.t0 > LATE_TOUCH_MS)) { ignored.add(e.pointerId); rec(e, 'ignored-stray'); return; }
+  if (mode === 'draw' && stroke && e.timeStamp - stroke.t0 > PINCH_WINDOW_MS) { ignored.add(e.pointerId); rec(e, 'ignored-stray'); return; }
   try { canvas.setPointerCapture(e.pointerId); } catch { /* ignore */ }
   const p = pos(e);
   pointers.set(e.pointerId, { ...p, sx: p.x, sy: p.y, lx: p.x, ly: p.y, type: e.pointerType, t: e.timeStamp });
@@ -515,7 +518,7 @@ function onUp(e) {
   if (mode === 'gesture') {
     if (pointers.size === 0) {
       // Only a deliberate tap counts: fingers down together, quick, and still.
-      const quick = e.timeStamp - gest.t < 320 && gest.spread < LATE_TOUCH_MS && gest.moved < 14;
+      const quick = e.timeStamp - gest.t < 350 && gest.spread < TAP_SPREAD_MS && gest.moved < 14;
       if (quick && e.type === 'pointerup') {
         rec(e, gest.maxPts === 2 ? 'two-finger-undo' : gest.maxPts === 3 ? 'three-finger-redo' : 'tap');
         if (gest.maxPts === 2) undo(true);

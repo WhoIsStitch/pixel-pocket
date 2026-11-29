@@ -1,4 +1,4 @@
-// App shell: gallery, new art, templates, settings, sync.
+﻿// App shell: gallery, new art, templates, settings, sync.
 import { $, esc, timeAgo, uid, pickFile, loadImageFile, clamp } from './util.js';
 import { icon, PALETTES, DEFAULT_PALETTE, SIZES, BUILTIN_TEMPLATES } from './data.js';
 import { SHEET_TEMPLATES } from './sheet-templates.js';
@@ -10,7 +10,7 @@ import { initSheet, openSheet, closeSheet, toast, confirmSheet, promptSheet, btn
 import { initEditor, openEditor, openHelp } from './editor.js';
 import { exportPNG, exportGIF, defaultScale } from './export.js';
 
-const VERSION = '1.2.0';
+const VERSION = '1.2.1';
 let tab = 'art', query = '', sort = localStorage.getItem('pp.sort') || 'recent';
 let records = [];
 let editing = false;
@@ -94,7 +94,7 @@ const editorHooks = {
   },
   async saveTemplate(doc) {
     await saveDoc(copyOf(doc, { isTemplate: true, name: doc.name }));
-    toast('Saved to Templates ⭐');
+    toast('Saved to Templates â­');
   },
   async duplicate(doc) {
     await saveDoc(copyOf(doc, { name: doc.name + ' copy', isTemplate: false }));
@@ -155,7 +155,7 @@ function renderGallery() {
   const empty = $('#galleryEmpty');
   empty.classList.toggle('hidden', list.length > 0);
   if (!list.length) {
-    empty.innerHTML = q ? `<p>No art matches “${esc(query)}”.</p>`
+    empty.innerHTML = q ? `<p>No art matches â€œ${esc(query)}â€.</p>`
       : `<div class="empty-art">${icon('pixel')}</div><p><b>No art yet.</b></p><p class="muted">Tap <b>New</b> to start drawing.${cloud.hasRepo() ? ' Art saved on any connected device shows up here.' : ''}</p>`;
   }
 }
@@ -172,7 +172,7 @@ function card(r) {
     <div class="thumb">${r.thumb ? `<img src="${r.thumb}" alt="" loading="lazy">` : ''}${frames > 1 ? `<span class="fr">${icon('play')}${frames}</span>` : ''}</div>
     <div class="card-meta">
       <div class="card-name">${esc(r.name || 'Untitled')}</div>
-      <div class="card-sub">${r.builtin ? `${r.w}×${r.h} · ${r.author === 'Sprite sheet' ? 'From sprite sheet' : 'Built-in'}` : `${r.w}×${r.h} · ${timeAgo(r.updatedAt)}`}</div>
+      <div class="card-sub">${r.builtin ? `${r.w}Ã—${r.h} Â· ${r.author === 'Sprite sheet' ? 'From sprite sheet' : 'Built-in'}` : `${r.w}Ã—${r.h} Â· ${timeAgo(r.updatedAt)}`}</div>
       ${r.author && !r.builtin ? `<div class="card-sub">by ${esc(r.author)}</div>` : ''}
     </div>${badge}</button>`;
 }
@@ -186,7 +186,7 @@ function openPreview(rec) {
   let timer = null, f = 0;
   openSheet(rec.name || 'Untitled', `
     <div class="preview"><canvas id="pv"></canvas></div>
-    <p class="muted small center">${d.w}×${d.h}${n > 1 ? ` · ${n} frames` : ''}${rec.author ? ` · by ${esc(rec.author)}` : ''}${rec.builtin ? '' : ` · edited ${timeAgo(rec.updatedAt)}`}</p>
+    <p class="muted small center">${d.w}Ã—${d.h}${n > 1 ? ` Â· ${n} frames` : ''}${rec.author ? ` Â· by ${esc(rec.author)}` : ''}${rec.builtin ? '' : ` Â· edited ${timeAgo(rec.updatedAt)}`}</p>
     <div class="btn-grid">
       ${tpl ? btn('plus', 'Use template', 'data-p="use"', 'primary') : btn('edit', 'Open & edit', 'data-p="edit"', 'primary')}
       ${tpl && !rec.builtin ? btn('edit', 'Edit template', 'data-p="edit"') : ''}
@@ -227,7 +227,7 @@ async function trash(id) {
   await store.put(r);
   pushSoon();
   await refreshGallery();
-  toast(`Moved “${r.name}” to Trash`, 4500, { label: 'Undo', fn: () => restore(id) });
+  toast(`Moved â€œ${r.name}â€ to Trash`, 4500, { label: 'Undo', fn: () => restore(id) });
 }
 async function restore(id) {
   const r = await store.get(id);
@@ -236,7 +236,7 @@ async function restore(id) {
   await store.put(r);
   pushSoon();
   await refreshGallery();
-  toast(`Restored “${r.name}”`);
+  toast(`Restored â€œ${r.name}â€`);
 }
 
 // ---------------------------------------------------------------- new art
@@ -244,10 +244,10 @@ function openNew() {
   const tpls = [...records.filter(r => r.isTemplate && !r._deletedAt).sort((a, b) => b.updatedAt - a.updatedAt), ...builtins];
   openSheet('New art', `
     <div class="muted small">Pick a size (pixels)</div>
-    <div class="size-grid">${SIZES.map(s => `<button class="size-b" data-size="${s}"><i style="width:${8 + Math.sqrt(s) * 3}px;height:${8 + Math.sqrt(s) * 3}px"></i>${s}×${s}</button>`).join('')}</div>
+    <div class="size-grid">${SIZES.map(s => `<button class="size-b" data-size="${s}"><i style="width:${8 + Math.sqrt(s) * 3}px;height:${8 + Math.sqrt(s) * 3}px"></i>${s}Ã—${s}</button>`).join('')}</div>
     <div class="size-inputs">
       <label>Width<input class="field" type="number" id="nw" min="1" max="256" value="${localStorage.getItem('pp.lastW') || 32}" inputmode="numeric"></label>
-      <span>×</span>
+      <span>Ã—</span>
       <label>Height<input class="field" type="number" id="nh" min="1" max="256" value="${localStorage.getItem('pp.lastH') || 32}" inputmode="numeric"></label>
       <button class="btn primary" id="nCustom">Create</button>
     </div>
@@ -288,7 +288,7 @@ async function fromPicture() {
       <div class="muted small">How many pixels across</div>
       <div class="chips">${[16, 24, 32, 48, 64, 96, 128].map(s => `<button class="chip ${s === size ? 'on' : ''}" data-s="${s}">${s}</button>`).join('')}</div>
       <button class="menu-i" data-snap>${icon('palette')}<span>Use only my palette colours</span><span class="toggle ${snap ? 'on' : ''}"></span></button>
-      <div class="row-btns"><button class="btn primary" id="ppGo">Create ${w}×${h}</button></div>`;
+      <div class="row-btns"><button class="btn primary" id="ppGo">Create ${w}Ã—${h}</button></div>`;
     const px = imageToPixels(img, w, h, lastPalette(), snap);
     pixelsToCanvas(px, w, h, fitScale(w, h, Math.min(window.innerWidth - 64, 300)), body.querySelector('#pp'));
     body.onclick = e => {
@@ -337,8 +337,8 @@ async function restoreBackup(list) {
 // ---------------------------------------------------------------- settings
 function statusText() {
   const c = cloud.getConfig();
-  if (!c.owner || !c.repo) return { cls: 'local', text: 'Not set up — art stays on this device only.' };
-  if (!c.token) return { cls: 'readonly', text: `View only: this device shows art from ${c.owner}/${c.repo} but can’t share its own. To connect it, open the setup link from the gallery owner (or add a token below).` };
+  if (!c.owner || !c.repo) return { cls: 'local', text: 'Not set up â€” art stays on this device only.' };
+  if (!c.token) return { cls: 'readonly', text: `View only: this device shows art from ${c.owner}/${c.repo} but canâ€™t share its own. To connect it, open the setup link from the gallery owner (or add a token below).` };
   return { cls: 'ok', text: `Connected to ${c.owner}/${c.repo}. Art made here is shared automatically.` };
 }
 
@@ -359,9 +359,9 @@ function openSettings() {
       <label class="lbl">Owner<input class="field" id="sOwner" value="${esc(c.owner)}" placeholder="github-username" autocapitalize="off" spellcheck="false"></label>
       <label class="lbl">Repository<input class="field" id="sRepo" value="${esc(c.repo)}" placeholder="pixel-pocket" autocapitalize="off" spellcheck="false"></label>
     </div>
-    ${c.auto ? '<p class="muted small">Filled in automatically from this website’s address.</p>' : ''}
+    ${c.auto ? '<p class="muted small">Filled in automatically from this websiteâ€™s address.</p>' : ''}
     <label class="lbl">Save token <span class="muted small">(only needed on devices that save art)</span>
-      <input class="field mono" id="sToken" type="password" value="${esc(c.token)}" placeholder="github_pat_…" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <input class="field mono" id="sToken" type="password" value="${esc(c.token)}" placeholder="github_pat_â€¦" autocomplete="off" autocapitalize="off" spellcheck="false">
     </label>
     <details class="help" ${c.token ? '' : 'open'}><summary>How do I get a token? (gallery owner only)</summary>
       <ol>
@@ -371,7 +371,7 @@ function openSettings() {
         <li>Press <b>Send setup link</b> and send it to the artist. Opening it connects their phone in one tap.</li>
       </ol>
       <a class="btn" id="sMake" target="_blank" rel="noopener" href="https://github.com/settings/personal-access-tokens/new?name=Pixel+Pocket&description=Lets+the+Pixel+Pocket+app+save+art+to+${encodeURIComponent(c.repo || 'the gallery')}&target_name=${encodeURIComponent(c.owner)}&expires_in=366&contents=write">${icon('link')}<span>Make a token on GitHub</span></a>
-      <p class="muted small">The token is kept only on this device. Anyone with it can change the gallery, so don’t post it publicly.</p>
+      <p class="muted small">The token is kept only on this device. Anyone with it can change the gallery, so donâ€™t post it publicly.</p>
     </details>
     <div class="btn-grid">
       ${btn('check', 'Save & test', 'id="sSave"', 'primary')}
@@ -390,7 +390,7 @@ function openSettings() {
     <button class="menu-i" id="sTips">${icon('help')}<span>Gestures &amp; tips</span></button>
     <details class="help"><summary>Put it on your home screen</summary>
       <p><b>iPhone/iPad:</b> open this site in Safari, tap Share, then <b>Add to Home Screen</b>.</p>
-      <p><b>Android:</b> in Chrome tap ⋮ then <b>Add to Home screen</b> / <b>Install app</b>.</p>
+      <p><b>Android:</b> in Chrome tap â‹® then <b>Add to Home screen</b> / <b>Install app</b>.</p>
       <p class="muted small">It then opens full screen like a normal app and works offline.</p>
     </details>
     <p class="muted small center">Pixel Pocket ${VERSION}</p>`, body => {
@@ -407,16 +407,16 @@ function openSettings() {
     body.querySelector('#sSave').onclick = async () => {
       readFields();
       if (!cloud.hasRepo()) { toast('Fill in owner and repository first'); return; }
-      toast('Checking…', 8000);
+      toast('Checkingâ€¦', 8000);
       try {
         const info = await cloud.testConnection();
         const cfg = cloud.getConfig();
-        if (cfg.token && !info.canPush) toast('Connected, but this token can’t save. Give it Contents: Read and write.', 6000);
-        else if (cfg.token) toast('Connected! This device will save to the shared gallery ✓', 3500);
+        if (cfg.token && !info.canPush) toast('Connected, but this token canâ€™t save. Give it Contents: Read and write.', 6000);
+        else if (cfg.token) toast('Connected! This device will save to the shared gallery âœ“', 3500);
         else toast('Connected (view only). Add a token to save from here.', 4000);
         const ch = await syncNow();
         if (ch) refreshGallery();
-      } catch (e) { toast(e.status === 404 ? 'Repository not found (or the token can’t see it)' : e.message, 6000); }
+      } catch (e) { toast(e.status === 404 ? 'Repository not found (or the token canâ€™t see it)' : e.message, 6000); }
       openSettings();
     };
     body.querySelector('#sSync').onclick = async () => { readFields(); await syncNow(); refreshGallery(); toast(syncState().msg); };
@@ -466,7 +466,7 @@ function openTrash() {
       if (r) { await restore(r.dataset.res); openTrash(); return; }
       const k = e.target.closest('[data-kill]');
       if (k) {
-        if (await confirmSheet('Delete forever?', 'This can’t be undone on this device.', 'Delete', true)) { await store.del(k.dataset.kill); await refreshGallery(); }
+        if (await confirmSheet('Delete forever?', 'This canâ€™t be undone on this device.', 'Delete', true)) { await store.del(k.dataset.kill); await refreshGallery(); }
         openTrash(); return;
       }
       if (e.target.closest('#tEmpty')) {
@@ -493,11 +493,11 @@ function renderSync(s) {
   b.title = s.msg || '';
   const line = $('#syncLine');
   const map = {
-    local: 'Saved on this device · tap to set up the shared gallery',
-    readonly: 'Viewing the shared gallery · tap to connect this device',
-    syncing: 'Syncing…',
-    ok: `Shared gallery · synced ${s.last ? timeAgo(s.last) : ''}`,
-    offline: 'Offline — art is saved here and will upload later',
+    local: 'Saved on this device Â· tap to set up the shared gallery',
+    readonly: 'Viewing the shared gallery Â· tap to connect this device',
+    syncing: 'Syncingâ€¦',
+    ok: `Shared gallery Â· synced ${s.last ? timeAgo(s.last) : ''}`,
+    offline: 'Offline â€” art is saved here and will upload later',
     error: `Sync problem: ${s.msg}`,
   };
   line.textContent = map[s.status] || '';
@@ -513,7 +513,7 @@ function renderShareBanner() {
   const art = n === 1 ? '1 artwork is' : `${n} artworks are`;
   let html = '', err = false;
   if (n && cloud.hasRepo() && !cloud.canWrite()) {
-    html = `${icon('cloud')}<span><b>${art} only on this device.</b> Other devices can’t see ${n === 1 ? 'it' : 'them'} until this device is connected.</span><span class="go">Connect</span>`;
+    html = `${icon('cloud')}<span><b>${art} only on this device.</b> Other devices canâ€™t see ${n === 1 ? 'it' : 'them'} until this device is connected.</span><span class="go">Connect</span>`;
   } else if (n && cloud.canWrite() && s.status === 'error') {
     err = true;
     html = `${icon('cloud')}<span><b>${art} not uploaded yet.</b> ${esc(s.msg)}</span><span class="go">Fix</span>`;
@@ -536,7 +536,7 @@ function handleSetupLink() {
   try {
     const s = JSON.parse(atob(decodeURIComponent(m[1])));
     cloud.setConfig({ owner: s.o, repo: s.r, branch: s.b, token: s.t });
-    setTimeout(() => toast('This device is now connected to the shared gallery ✓', 4000), 300);
+    setTimeout(() => toast('This device is now connected to the shared gallery âœ“', 4000), 300);
   } catch { toast('That setup link is broken'); }
   history.replaceState(null, '', location.pathname + location.search);
 }

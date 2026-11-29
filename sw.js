@@ -1,6 +1,6 @@
-// Offline support. Always tries the network first so updates show up straight away,
+﻿// Offline support. Always tries the network first so updates show up straight away,
 // and falls back to the saved copy when there is no connection.
-const CACHE = 'pixel-pocket-v4';
+const CACHE = 'pixel-pocket-v5';
 const ASSETS = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest',
   'js/app.js', 'js/editor.js', 'js/model.js', 'js/util.js', 'js/data.js', 'js/ui.js',
