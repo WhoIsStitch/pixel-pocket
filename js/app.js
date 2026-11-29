@@ -10,7 +10,7 @@ import { initSheet, openSheet, closeSheet, toast, confirmSheet, promptSheet, btn
 import { initEditor, openEditor, openHelp } from './editor.js';
 import { exportPNG, exportGIF, defaultScale } from './export.js';
 
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 let tab = 'art', query = '', sort = localStorage.getItem('pp.sort') || 'recent';
 let records = [];
 let editing = false;
